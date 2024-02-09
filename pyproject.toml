@@ -13,8 +13,17 @@ dependencies = [
     "pika>=1.3,<2",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "pytest>=7",
+    "flake8>=6",
+]
+
 [tool.setuptools]
 packages = ["parcelry_common"]
 
 [tool.setuptools.dynamic]
 version = {attr = "parcelry_common.__version__"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
