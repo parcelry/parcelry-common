@@ -3,7 +3,12 @@ import requests
 
 
 class ServiceError(Exception):
-    """A call to another service failed; ``status`` is 0 when no response was received."""
+    """A call to another service failed.
+
+    ``status`` is the HTTP status (0 when no response was received), ``code``
+    and ``message`` come from the platform error body
+    ``{"error": {"code": ..., "message": ...}}``.
+    """
 
     def __init__(self, status, code, message):
         super(ServiceError, self).__init__("%s %s: %s" % (status, code, message))
@@ -14,6 +19,19 @@ class ServiceError(Exception):
     @property
     def retryable(self):
         return self.status == 0 or self.status >= 500
+
+
+def _error_from_response(resp):
+    code = "http_%d" % resp.status_code
+    message = resp.reason or ""
+    try:
+        error = resp.json().get("error") or {}
+        code = error.get("code") or code
+        message = error.get("message") or message
+    except (ValueError, AttributeError):
+        # not JSON, or not the platform error shape (e.g. an ingress 502 page)
+        pass
+    return ServiceError(resp.status_code, code, message)
 
 
 class InternalClient(object):
@@ -51,7 +69,7 @@ class InternalClient(object):
 
     def _handle(self, resp):
         if resp.status_code >= 400:
-            raise ServiceError(resp.status_code, "http_error", resp.text)
+            raise _error_from_response(resp)
         if resp.status_code == 204 or not resp.content:
             return None
         return resp.json()

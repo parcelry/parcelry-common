@@ -26,6 +26,24 @@ def test_no_content_returns_none():
     assert c.delete("/internal/things/1") is None
 
 
+def test_error_body_is_parsed():
+    body = {"error": {"code": "not_found", "message": "customer not found"}}
+    c, _ = client(FakeResponse(404, body, reason="Not Found"))
+    with pytest.raises(ServiceError) as excinfo:
+        c.get("/internal/customers/nope")
+    err = excinfo.value
+    assert (err.status, err.code, err.message) == (404, "not_found", "customer not found")
+    assert not err.retryable
+
+
+def test_non_json_error_body():
+    c, _ = client(FakeResponse(400, text="<html>bad</html>", reason="Bad Request"))
+    with pytest.raises(ServiceError) as excinfo:
+        c.post("/internal/things", json={})
+    assert excinfo.value.code == "http_400"
+    assert excinfo.value.message == "Bad Request"
+
+
 def test_unreachable_raises_service_error_with_status_zero():
     boom = requests.ConnectionError("refused")
     c, _ = client(boom)
