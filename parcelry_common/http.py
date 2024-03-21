@@ -1,5 +1,14 @@
 """HTTP client for calls to other Parcelry services."""
+import logging
+import time
+
 import requests
+
+log = logging.getLogger(__name__)
+
+GET_ATTEMPTS = 3
+BACKOFF_SECONDS = 0.2
+RETRY_STATUSES = (502, 503, 504)
 
 
 class ServiceError(Exception):
@@ -59,13 +68,26 @@ class InternalClient(object):
         method = method.upper()
         url = self.base_url + path
         headers = {"X-Internal-Token": self.token, "Accept": "application/json"}
-        try:
-            resp = self.session.request(
-                method, url, params=params, json=json, headers=headers, timeout=self.timeout
-            )
-        except requests.RequestException as exc:
-            raise ServiceError(0, "unreachable", str(exc))
-        return self._handle(resp)
+        # only GETs are safe to repeat
+        attempts = GET_ATTEMPTS if method == "GET" else 1
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                resp = self.session.request(
+                    method, url, params=params, json=json, headers=headers, timeout=self.timeout
+                )
+            except requests.RequestException as exc:
+                if attempt < attempts:
+                    log.warning("%s %s failed (%s), retrying", method, url, exc)
+                    time.sleep(BACKOFF_SECONDS * 2 ** (attempt - 1))
+                    continue
+                raise ServiceError(0, "unreachable", str(exc))
+            if resp.status_code in RETRY_STATUSES and attempt < attempts:
+                log.warning("%s %s returned %s, retrying", method, url, resp.status_code)
+                time.sleep(BACKOFF_SECONDS * 2 ** (attempt - 1))
+                continue
+            return self._handle(resp)
 
     def _handle(self, resp):
         if resp.status_code >= 400:

@@ -1,9 +1,15 @@
 import pytest
 import requests
 
+from parcelry_common import http
 from parcelry_common.http import InternalClient, ServiceError
 
 from .fakes import FakeResponse, FakeSession
+
+
+@pytest.fixture(autouse=True)
+def no_sleep(monkeypatch):
+    monkeypatch.setattr(http.time, "sleep", lambda seconds: None)
 
 
 def client(*responses):
@@ -44,9 +50,38 @@ def test_non_json_error_body():
     assert excinfo.value.message == "Bad Request"
 
 
+def test_get_retries_on_503_then_succeeds():
+    c, session = client(FakeResponse(503), FakeResponse(502), FakeResponse(200, {"ok": True}))
+    assert c.get("/internal/orders/o1") == {"ok": True}
+    assert len(session.requests) == 3
+
+
+def test_get_gives_up_after_three_attempts():
+    c, session = client(FakeResponse(503), FakeResponse(503), FakeResponse(503, reason="Unavailable"))
+    with pytest.raises(ServiceError) as excinfo:
+        c.get("/internal/orders/o1")
+    assert excinfo.value.status == 503
+    assert excinfo.value.retryable
+    assert len(session.requests) == 3
+
+
+def test_get_retries_connection_errors():
+    boom = requests.ConnectionError("refused")
+    c, session = client(boom, FakeResponse(200, {"ok": True}))
+    assert c.get("/internal/orders/o1") == {"ok": True}
+    assert len(session.requests) == 2
+
+
 def test_unreachable_raises_service_error_with_status_zero():
     boom = requests.ConnectionError("refused")
-    c, _ = client(boom)
+    c, _ = client(boom, boom, boom)
     with pytest.raises(ServiceError) as excinfo:
         c.get("/internal/orders/o1")
     assert (excinfo.value.status, excinfo.value.code) == (0, "unreachable")
+
+
+def test_post_is_not_retried():
+    c, session = client(FakeResponse(503), FakeResponse(200, {}))
+    with pytest.raises(ServiceError):
+        c.post("/internal/things", json={"a": 1})
+    assert len(session.requests) == 1
