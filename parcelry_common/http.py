@@ -98,3 +98,13 @@ class InternalClient(object):
 
     def close(self):
         self.session.close()
+
+
+class CoreClient(InternalClient):
+    """core-api internal endpoints."""
+
+    def get_customer(self, customer_id):
+        return self.get("/internal/customers/%s" % customer_id)
+
+    def get_order(self, order_id):
+        return self.get("/internal/orders/%s" % order_id)

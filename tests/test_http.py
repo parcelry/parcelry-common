@@ -2,7 +2,7 @@ import pytest
 import requests
 
 from parcelry_common import http
-from parcelry_common.http import InternalClient, ServiceError
+from parcelry_common.http import CoreClient, InternalClient, ServiceError
 
 from .fakes import FakeResponse, FakeSession
 
@@ -85,3 +85,14 @@ def test_post_is_not_retried():
     with pytest.raises(ServiceError):
         c.post("/internal/things", json={"a": 1})
     assert len(session.requests) == 1
+
+
+def test_core_client_paths():
+    session = FakeSession(FakeResponse(200, {"id": "c1"}), FakeResponse(200, {"id": "o1"}))
+    core = CoreClient("http://core-api:8000", "s3cret", session=session)
+    assert core.get_customer("c1") == {"id": "c1"}
+    assert core.get_order("o1") == {"id": "o1"}
+    assert [r[1] for r in session.requests] == [
+        "http://core-api:8000/internal/customers/c1",
+        "http://core-api:8000/internal/orders/o1",
+    ]
