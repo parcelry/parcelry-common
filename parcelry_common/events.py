@@ -13,6 +13,7 @@ import pika.exceptions
 log = logging.getLogger(__name__)
 
 EXCHANGE = "parcelry.events"
+MAX_RECONNECT_DELAY = 30
 
 Event = collections.namedtuple("Event", ["id", "type", "data", "occurred_at", "raw"])
 
@@ -82,7 +83,13 @@ class Publisher(object):
     def publish(self, event_type, payload):
         body = json.dumps({"event": event_type, "timestamp": time.time(), "payload": payload})
         properties = pika.BasicProperties(content_type="application/json", delivery_mode=2)
-        self._publish(event_type, body, properties)
+        try:
+            self._publish(event_type, body, properties)
+        except pika.exceptions.AMQPError as exc:
+            # the broker drops idle connections; reconnect once and try again
+            log.warning("publish failed (%s), reconnecting", exc)
+            self.close()
+            self._publish(event_type, body, properties)
 
     def _publish(self, routing_key, body, properties):
         if self._channel is None or self._channel.is_closed:
@@ -138,13 +145,26 @@ class Consumer(object):
         channel.basic_ack(method.delivery_tag)
 
     def run_forever(self):
-        """Consume until :meth:`stop` is called."""
-        self._connect()
-        log.info("consuming from %s", self.queue)
-        try:
-            self._channel.start_consuming()
-        finally:
-            self._close()
+        """Consume until :meth:`stop` is called, reconnecting when the connection drops."""
+        delay = 1
+        while not self._stopping.is_set():
+            try:
+                self._connect()
+                delay = 1
+                if self._stopping.is_set():
+                    break
+                log.info("consuming from %s", self.queue)
+                self._channel.start_consuming()
+            except (pika.exceptions.AMQPError, OSError) as exc:
+                if self._stopping.is_set():
+                    break
+                log.warning("connection to broker lost (%r), reconnecting in %ss", exc, delay)
+                self._close()
+                self._stopping.wait(delay)
+                delay = min(delay * 2, MAX_RECONNECT_DELAY)
+            else:
+                self._close()
+        self._close()
 
     def stop(self):
         """Stop consuming."""

@@ -24,3 +24,18 @@ def test_publish_wire_form(monkeypatch):
     doc = json.loads(body)
     assert set(doc) == {"event", "timestamp", "payload"}
     assert decode(body).data == {"order_id": "o1"}
+
+
+def test_publish_reconnects_once(monkeypatch):
+    first, second = FakeConnection(), FakeConnection()
+    connections = [first, second]
+    monkeypatch.setattr(events.pika, "BlockingConnection", lambda params: connections.pop(0))
+
+    def broken(*args, **kwargs):
+        raise events.pika.exceptions.StreamLostError("gone")
+
+    first.channel_obj.basic_publish = broken
+    publisher = Publisher("amqp://guest:guest@localhost:5672/%2F")
+    publisher.publish("order.created", {})
+    assert len(second.channel_obj.named("basic_publish")) == 1
+    assert not first.is_open
