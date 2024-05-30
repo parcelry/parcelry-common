@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 - 2024-05-30
+
+### Added
+- `Consumer.run_forever()` reconnects with backoff when the broker connection drops.
+- `Publisher.publish()` reconnects once when the connection has gone stale.
+
 ## 1.2.0 - 2024-04-11
 
 ### Added
