@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 - 2024-06-18
+
+### Added
+- Dead-lettering: `Consumer` declares `parcelry.dlx` and `<queue>.dead`. Pass
+  `dead_letter=False` to opt out.
+
 ## 1.3.0 - 2024-05-30
 
 ### Added

@@ -13,6 +13,7 @@ import pika.exceptions
 log = logging.getLogger(__name__)
 
 EXCHANGE = "parcelry.events"
+DLX = "parcelry.dlx"
 MAX_RECONNECT_DELAY = 30
 
 Event = collections.namedtuple("Event", ["id", "type", "data", "occurred_at", "raw"])
@@ -109,15 +110,18 @@ class Consumer(object):
     """Consumes events from a durable queue bound to ``parcelry.events``.
 
     ``handler`` is called with an :class:`Event` for every message. The message
-    is acked when the handler returns. When it raises, the message is requeued.
+    is acked when the handler returns. When it raises, the message is requeued
+    once and then dead-lettered to ``<queue>.dead`` (dropped when ``dead_letter``
+    is false).
     """
 
-    def __init__(self, amqp_url, queue, bindings, handler, prefetch=10):
+    def __init__(self, amqp_url, queue, bindings, handler, prefetch=10, dead_letter=True):
         self.amqp_url = amqp_url
         self.queue = queue
         self.bindings = list(bindings)
         self.handler = handler
         self.prefetch = prefetch
+        self.dead_letter = dead_letter
         self._connection = None
         self._channel = None
         self._stopping = threading.Event()
@@ -131,7 +135,14 @@ class Consumer(object):
 
     def _declare(self, channel):
         channel.exchange_declare(EXCHANGE, exchange_type="topic", durable=True)
-        channel.queue_declare(self.queue, durable=True)
+        arguments = None
+        if self.dead_letter:
+            dead_queue = self.queue + ".dead"
+            channel.exchange_declare(DLX, exchange_type="fanout", durable=True)
+            channel.queue_declare(dead_queue, durable=True)
+            channel.queue_bind(dead_queue, DLX)
+            arguments = {"x-dead-letter-exchange": DLX}
+        channel.queue_declare(self.queue, durable=True, arguments=arguments)
         for routing_key in self.bindings:
             channel.queue_bind(self.queue, EXCHANGE, routing_key=routing_key)
 
@@ -140,7 +151,8 @@ class Consumer(object):
             self.handler(decode(body))
         except Exception:
             log.exception("handler failed for message on %s", self.queue)
-            channel.basic_nack(method.delivery_tag, requeue=True)
+            # give it one more go, then let the broker dead-letter it
+            channel.basic_nack(method.delivery_tag, requeue=not method.redelivered)
             return
         channel.basic_ack(method.delivery_tag)
 

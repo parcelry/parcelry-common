@@ -15,6 +15,34 @@ def make(handler, **kwargs):
     return consumer
 
 
+def test_declares_topology_with_dead_letter_queue():
+    channel = FakeChannel()
+    make(lambda e: None)._declare(channel)
+    assert channel.named("exchange_declare") == [
+        ("exchange_declare", ("parcelry.events",), {"exchange_type": "topic", "durable": True}),
+        ("exchange_declare", ("parcelry.dlx",), {"exchange_type": "fanout", "durable": True}),
+    ]
+    assert channel.named("queue_declare") == [
+        ("queue_declare", ("mailer.events.dead",), {"durable": True}),
+        ("queue_declare", ("mailer.events",),
+         {"durable": True, "arguments": {"x-dead-letter-exchange": "parcelry.dlx"}}),
+    ]
+    assert channel.named("queue_bind") == [
+        ("queue_bind", ("mailer.events.dead", "parcelry.dlx"), {}),
+        ("queue_bind", ("mailer.events", "parcelry.events"), {"routing_key": "order.*"}),
+        ("queue_bind", ("mailer.events", "parcelry.events"), {"routing_key": "shipment.shipped"}),
+    ]
+
+
+def test_declares_plain_queue_without_dead_letter():
+    channel = FakeChannel()
+    make(lambda e: None, dead_letter=False)._declare(channel)
+    assert len(channel.named("exchange_declare")) == 1
+    assert channel.named("queue_declare") == [
+        ("queue_declare", ("mailer.events",), {"durable": True, "arguments": None}),
+    ]
+
+
 def test_acks_after_handler_returns():
     seen = []
     channel = FakeChannel()
