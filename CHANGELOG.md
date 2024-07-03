@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 - 2024-07-03
+
+### Fixed
+- `Consumer.stop()` can be called from another thread or a signal handler.
+
 ## 1.4.0 - 2024-06-18
 
 ### Added

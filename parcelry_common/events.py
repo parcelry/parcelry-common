@@ -179,8 +179,16 @@ class Consumer(object):
         self._close()
 
     def stop(self):
-        """Stop consuming."""
+        """Stop consuming. Safe to call from another thread or a signal handler."""
         self._stopping.set()
+        connection = self._connection
+        if connection is not None and connection.is_open:
+            try:
+                connection.add_callback_threadsafe(self._stop_consuming)
+            except pika.exceptions.AMQPError:
+                pass
+
+    def _stop_consuming(self):
         if self._channel is not None and self._channel.is_open:
             self._channel.stop_consuming()
 

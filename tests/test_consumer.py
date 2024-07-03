@@ -51,6 +51,16 @@ def test_acks_after_handler_returns():
     assert channel.calls == [("basic_ack", (7,), {})]
 
 
+def test_stop_schedules_stop_consuming_on_the_connection_thread():
+    consumer = make(lambda e: None)
+    consumer._channel = consumer._connection.channel()
+    consumer.stop()
+    assert consumer._channel.calls == []
+    (callback,) = consumer._connection.threadsafe_callbacks
+    callback()
+    assert consumer._channel.calls == [("stop_consuming", (), {})]
+
+
 def test_run_forever_reconnects_with_backoff(monkeypatch):
     consumer = make(lambda e: None)
     attempts = []
