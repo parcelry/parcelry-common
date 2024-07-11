@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.2 - 2024-07-11
+
+### Fixed
+- Messages that cannot be decoded are rejected straight away instead of being redelivered.
+
 ## 1.4.1 - 2024-07-03
 
 ### Fixed

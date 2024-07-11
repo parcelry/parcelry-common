@@ -148,9 +148,16 @@ class Consumer(object):
 
     def _on_message(self, channel, method, properties, body):
         try:
-            self.handler(decode(body))
+            event = decode(body)
+        except DecodeError as exc:
+            # retrying will not make it parse
+            log.error("rejecting undecodable message on %s: %s", self.queue, exc)
+            channel.basic_reject(method.delivery_tag, requeue=False)
+            return
+        try:
+            self.handler(event)
         except Exception:
-            log.exception("handler failed for message on %s", self.queue)
+            log.exception("handler failed for %s %s", event.type, event.id)
             # give it one more go, then let the broker dead-letter it
             channel.basic_nack(method.delivery_tag, requeue=not method.redelivered)
             return

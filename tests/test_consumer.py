@@ -51,6 +51,14 @@ def test_acks_after_handler_returns():
     assert channel.calls == [("basic_ack", (7,), {})]
 
 
+def test_undecodable_message_is_rejected_without_calling_handler():
+    seen = []
+    channel = FakeChannel()
+    make(seen.append)._on_message(channel, FakeMethod(3), FakeProperties(), b"nope")
+    assert seen == []
+    assert channel.calls == [("basic_reject", (3,), {"requeue": False})]
+
+
 def test_stop_schedules_stop_consuming_on_the_connection_thread():
     consumer = make(lambda e: None)
     consumer._channel = consumer._connection.channel()
