@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "parcelry-common"
 description = "Shared helpers for Parcelry Python services"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 dynamic = ["version"]
 dependencies = [
     "requests>=2.28",
