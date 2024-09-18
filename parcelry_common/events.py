@@ -14,6 +14,8 @@ log = logging.getLogger(__name__)
 
 EXCHANGE = "parcelry.events"
 DLX = "parcelry.dlx"
+MAX_ATTEMPTS = 5
+RETRY_HEADER = "x-retry-count"
 MAX_RECONNECT_DELAY = 30
 
 Event = collections.namedtuple("Event", ["id", "type", "data", "occurred_at", "raw"])
@@ -110,18 +112,21 @@ class Consumer(object):
     """Consumes events from a durable queue bound to ``parcelry.events``.
 
     ``handler`` is called with an :class:`Event` for every message. The message
-    is acked when the handler returns. When it raises, the message is requeued
-    once and then dead-lettered to ``<queue>.dead`` (dropped when ``dead_letter``
-    is false).
+    is acked when the handler returns. When it raises, the message is put back
+    on the queue until it has been attempted ``max_attempts`` times and is then
+    dead-lettered to ``<queue>.dead`` (dropped when ``dead_letter`` is false).
     """
 
-    def __init__(self, amqp_url, queue, bindings, handler, prefetch=10, dead_letter=True):
+    def __init__(self, amqp_url, queue, bindings, handler, prefetch=10, dead_letter=True,
+                 max_attempts=MAX_ATTEMPTS, retry_delay=1.0):
         self.amqp_url = amqp_url
         self.queue = queue
         self.bindings = list(bindings)
         self.handler = handler
         self.prefetch = prefetch
         self.dead_letter = dead_letter
+        self.max_attempts = max_attempts
+        self.retry_delay = retry_delay
         self._connection = None
         self._channel = None
         self._stopping = threading.Event()
@@ -158,10 +163,32 @@ class Consumer(object):
             self.handler(event)
         except Exception:
             log.exception("handler failed for %s %s", event.type, event.id)
-            # give it one more go, then let the broker dead-letter it
-            channel.basic_nack(method.delivery_tag, requeue=not method.redelivered)
+            self._retry(channel, method, properties, body)
             return
         channel.basic_ack(method.delivery_tag)
+
+    def _retry(self, channel, method, properties, body):
+        # basic_nack(requeue=True) would redeliver immediately and forever, and
+        # the broker does not count redeliveries for us. Put a copy carrying a
+        # counter header back on the queue instead and ack the original.
+        headers = dict(properties.headers or {})
+        attempt = int(headers.get(RETRY_HEADER, 0)) + 1
+        if attempt >= self.max_attempts:
+            log.error("giving up on message after %d attempts (queue %s)", attempt, self.queue)
+            channel.basic_reject(method.delivery_tag, requeue=False)
+            return
+        headers[RETRY_HEADER] = attempt
+        properties.headers = headers
+
+        def republish():
+            channel.basic_publish("", self.queue, body, properties)
+            channel.basic_ack(method.delivery_tag)
+
+        delay = self.retry_delay * attempt
+        if delay > 0:
+            self._connection.call_later(delay, republish)
+        else:
+            republish()
 
     def run_forever(self):
         """Consume until :meth:`stop` is called, reconnecting when the connection drops."""

@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from parcelry_common import events
 from parcelry_common.events import Consumer
 
@@ -10,6 +12,7 @@ BODY = json.dumps(V1).encode()
 
 
 def make(handler, **kwargs):
+    kwargs.setdefault("retry_delay", 0)
     consumer = Consumer("amqp://unused", "mailer.events", ["order.*", "shipment.shipped"], handler, **kwargs)
     consumer._connection = FakeConnection()
     return consumer
@@ -57,6 +60,46 @@ def test_undecodable_message_is_rejected_without_calling_handler():
     make(seen.append)._on_message(channel, FakeMethod(3), FakeProperties(), b"nope")
     assert seen == []
     assert channel.calls == [("basic_reject", (3,), {"requeue": False})]
+
+
+def failing(event):
+    raise RuntimeError("boom")
+
+
+def test_failed_message_is_republished_with_retry_header():
+    channel = FakeChannel()
+    make(failing)._on_message(channel, FakeMethod(1), FakeProperties(headers={"keep": "me"}), BODY)
+    publish, ack = channel.calls
+    assert publish[0] == "basic_publish"
+    exchange, routing_key, body, properties = publish[1]
+    assert (exchange, routing_key, body) == ("", "mailer.events", BODY)
+    assert properties.headers == {"keep": "me", events.RETRY_HEADER: 1}
+    assert ack == ("basic_ack", (1,), {})
+
+
+def test_retry_counter_increments():
+    channel = FakeChannel()
+    props = FakeProperties(headers={events.RETRY_HEADER: 2})
+    make(failing)._on_message(channel, FakeMethod(1), props, BODY)
+    assert channel.named("basic_publish")[0][1][3].headers[events.RETRY_HEADER] == 3
+
+
+def test_fifth_failure_dead_letters():
+    channel = FakeChannel()
+    props = FakeProperties(headers={events.RETRY_HEADER: 4})
+    make(failing)._on_message(channel, FakeMethod(9), props, BODY)
+    assert channel.calls == [("basic_reject", (9,), {"requeue": False})]
+
+
+def test_retry_is_delayed_on_the_connection_timer():
+    channel = FakeChannel()
+    consumer = make(failing, retry_delay=2.0)
+    consumer._on_message(channel, FakeMethod(1), FakeProperties(headers={events.RETRY_HEADER: 1}), BODY)
+    assert channel.calls == []
+    (delay, callback), = consumer._connection.timers
+    assert delay == pytest.approx(4.0)
+    callback()
+    assert [c[0] for c in channel.calls] == ["basic_publish", "basic_ack"]
 
 
 def test_stop_schedules_stop_consuming_on_the_connection_thread():
