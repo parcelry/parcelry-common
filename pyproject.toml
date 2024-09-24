@@ -16,7 +16,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=7",
-    "flake8>=6",
+    "ruff>=0.4",
 ]
 
 [tool.setuptools]
@@ -27,3 +27,10 @@ version = {attr = "parcelry_common.__version__"}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
