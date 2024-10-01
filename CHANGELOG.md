@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0 - 2024-10-01
+
+### Added
+- Failed messages are retried up to 5 times (`x-retry-count` header) with a growing delay and
+  dead-lettered after that. `Consumer` takes `max_attempts` and `retry_delay`.
+- Integration tests against a real RabbitMQ (set `AMQP_URL`).
+
+### Changed
+- Python 3.8 is no longer supported.
+- Linting moved from flake8 to ruff.
+
 ## 1.4.2 - 2024-07-11
 
 ### Fixed
