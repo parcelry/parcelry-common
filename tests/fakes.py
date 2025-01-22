@@ -1,5 +1,4 @@
-"""Stand-ins for pika and requests objects used by the unit tests."""
-import json
+"""Stand-ins for pika objects used by the unit tests."""
 
 
 class FakeMethod(object):
@@ -79,33 +78,3 @@ class FakeConnection(object):
 
     def close(self):
         self.is_open = False
-
-
-class FakeResponse(object):
-    def __init__(self, status_code=200, body=None, text=None, reason="OK"):
-        self.status_code = status_code
-        self.reason = reason
-        if text is None:
-            text = "" if body is None else json.dumps(body)
-        self.content = text.encode("utf-8")
-
-    def json(self):
-        return json.loads(self.content.decode("utf-8"))
-
-
-class FakeSession(object):
-    """Returns queued responses; an exception instance in the queue is raised."""
-
-    def __init__(self, *responses):
-        self.responses = list(responses)
-        self.requests = []
-
-    def request(self, method, url, **kwargs):
-        self.requests.append((method, url, kwargs))
-        item = self.responses.pop(0)
-        if isinstance(item, Exception):
-            raise item
-        return item
-
-    def close(self):
-        pass
