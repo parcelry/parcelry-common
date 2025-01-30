@@ -1,19 +1,16 @@
-import json
-
 import pytest
 
 from parcelry_common import events
-from parcelry_common.events import Consumer
+from parcelry_common.events import Consumer, Envelope
 
 from .fakes import FakeChannel, FakeConnection, FakeMethod, FakeProperties
 
-V1 = {"event": "order.confirmed", "timestamp": 1764583200.0, "payload": {"order_id": "o1"}}
-BODY = json.dumps(V1).encode()
+BODY = Envelope.new("order.confirmed", {"order_id": "o1"}, source="core-api").to_json().encode()
 
 
 def make(handler, **kwargs):
     kwargs.setdefault("retry_delay", 0)
-    consumer = Consumer("amqp://unused", "mailer.events", ["order.*", "shipment.shipped"], handler, **kwargs)
+    consumer = Consumer("amqp://unused", "core.events", ["shipment.*", "reservation.expired"], handler, **kwargs)
     consumer._connection = FakeConnection()
     return consumer
 
@@ -26,14 +23,14 @@ def test_declares_topology_with_dead_letter_queue():
         ("exchange_declare", ("parcelry.dlx",), {"exchange_type": "fanout", "durable": True}),
     ]
     assert channel.named("queue_declare") == [
-        ("queue_declare", ("mailer.events.dead",), {"durable": True}),
-        ("queue_declare", ("mailer.events",),
+        ("queue_declare", ("core.events.dead",), {"durable": True}),
+        ("queue_declare", ("core.events",),
          {"durable": True, "arguments": {"x-dead-letter-exchange": "parcelry.dlx"}}),
     ]
     assert channel.named("queue_bind") == [
-        ("queue_bind", ("mailer.events.dead", "parcelry.dlx"), {}),
-        ("queue_bind", ("mailer.events", "parcelry.events"), {"routing_key": "order.*"}),
-        ("queue_bind", ("mailer.events", "parcelry.events"), {"routing_key": "shipment.shipped"}),
+        ("queue_bind", ("core.events.dead", "parcelry.dlx"), {}),
+        ("queue_bind", ("core.events", "parcelry.events"), {"routing_key": "shipment.*"}),
+        ("queue_bind", ("core.events", "parcelry.events"), {"routing_key": "reservation.expired"}),
     ]
 
 
@@ -42,7 +39,7 @@ def test_declares_plain_queue_without_dead_letter():
     make(lambda e: None, dead_letter=False)._declare(channel)
     assert len(channel.named("exchange_declare")) == 1
     assert channel.named("queue_declare") == [
-        ("queue_declare", ("mailer.events",), {"durable": True, "arguments": None}),
+        ("queue_declare", ("core.events",), {"durable": True, "arguments": None}),
     ]
 
 
@@ -50,7 +47,9 @@ def test_acks_after_handler_returns():
     seen = []
     channel = FakeChannel()
     make(seen.append)._on_message(channel, FakeMethod(7), FakeProperties(), BODY)
-    assert [e.type for e in seen] == ["order.confirmed"]
+    assert [type(e) for e in seen] == [Envelope]
+    assert seen[0].type == "order.confirmed"
+    assert seen[0].source == "core-api"
     assert channel.calls == [("basic_ack", (7,), {})]
 
 
@@ -72,7 +71,7 @@ def test_failed_message_is_republished_with_retry_header():
     publish, ack = channel.calls
     assert publish[0] == "basic_publish"
     exchange, routing_key, body, properties = publish[1]
-    assert (exchange, routing_key, body) == ("", "mailer.events", BODY)
+    assert (exchange, routing_key, body) == ("", "core.events", BODY)
     assert properties.headers == {"keep": "me", events.RETRY_HEADER: 1}
     assert ack == ("basic_ack", (1,), {})
 

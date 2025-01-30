@@ -9,7 +9,7 @@ import uuid
 import pika
 import pytest
 
-from parcelry_common.events import DLX, EXCHANGE, Consumer, Publisher
+from parcelry_common.events import DLX, EXCHANGE, Consumer, Envelope, Publisher
 
 AMQP_URL = os.environ.get("AMQP_URL")
 pytestmark = pytest.mark.skipif(not AMQP_URL, reason="AMQP_URL not set")
@@ -87,14 +87,51 @@ def test_publish_and_consume(queue, running):
     running(Consumer(AMQP_URL, queue, [key], seen.append))
     wait_bound(queue)
 
-    publisher = Publisher(AMQP_URL)
-    publisher.publish(key, {"order_id": "o1"})
-    publisher.close()
+    sent = Envelope.new(key, {"order_id": "o1"}, source="core-api", correlation_id="req-1")
+    with Publisher(AMQP_URL) as publisher:
+        publisher.publish(sent)
 
     assert wait_for(lambda: seen)
-    assert seen[0].type == key
-    assert seen[0].data == {"order_id": "o1"}
-    assert seen[0].id
+    assert seen[0] == sent
+
+
+def test_publish_without_bound_queue():
+    with Publisher(AMQP_URL) as publisher:
+        publisher.publish(Envelope.new("it.nobody.listens", {}, source="core-api"))
+
+
+def test_publisher_reconnects_when_connection_is_lost(queue, running):
+    key = "it.%s" % uuid.uuid4().hex[:8]
+    seen = []
+    running(Consumer(AMQP_URL, queue, [key], seen.append))
+    wait_bound(queue)
+
+    with Publisher(AMQP_URL) as publisher:
+        publisher.publish(Envelope.new(key, {"n": 1}, source="core-api"))
+        publisher._connection._impl._transport._sock.shutdown(socket.SHUT_RDWR)
+        publisher.publish(Envelope.new(key, {"n": 2}, source="core-api"))
+
+    assert wait_for(lambda: len(seen) == 2)
+    assert [e.data["n"] for e in seen] == [1, 2]
+
+
+def test_consumes_v2_only_and_v1_messages(queue, running):
+    key = "it.%s" % uuid.uuid4().hex[:8]
+    seen = []
+    running(Consumer(AMQP_URL, queue, [key], seen.append))
+    wait_bound(queue)
+
+    event_id = str(uuid.uuid4())
+    raw_publish(key, {
+        "id": event_id, "type": key, "version": 2, "occurred_at": "2026-12-01T10:00:00Z",
+        "source": "shipping", "correlation_id": None, "data": {"shipment_id": "s1"},
+    })
+    raw_publish(key, {"event": key, "timestamp": time.time(), "payload": {"legacy": True}})
+
+    assert wait_for(lambda: len(seen) == 2)
+    assert (seen[0].id, seen[0].type, seen[0].data) == (event_id, key, {"shipment_id": "s1"})
+    assert seen[0].source == "shipping"
+    assert (seen[1].type, seen[1].data, seen[1].version) == (key, {"legacy": True}, 1)
 
 
 def test_failing_handler_is_retried_five_times_then_dead_lettered(queue, running):
@@ -107,7 +144,8 @@ def test_failing_handler_is_retried_five_times_then_dead_lettered(queue, running
 
     running(Consumer(AMQP_URL, queue, [key], handler, retry_delay=0.05))
     wait_bound(queue)
-    raw_publish(key, {"event": key, "timestamp": time.time(), "payload": {"n": 1}})
+    with Publisher(AMQP_URL) as publisher:
+        publisher.publish(Envelope.new(key, {"n": 1}, source="core-api"))
 
     connection = pika.BlockingConnection(pika.URLParameters(AMQP_URL))
     channel = connection.channel()
@@ -127,7 +165,7 @@ def test_failing_handler_is_retried_five_times_then_dead_lettered(queue, running
     assert len(attempts) == 5
     assert len(set(attempts)) == 1
     properties, body = dead[0]
-    assert json.loads(body)["payload"] == {"n": 1}
+    assert json.loads(body)["data"] == {"n": 1}
     assert properties.headers["x-retry-count"] == 4
     assert properties.headers["x-death"][0]["exchange"] == ""
     assert DLX == "parcelry.dlx"
