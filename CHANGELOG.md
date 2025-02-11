@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.0.0 - 2025-02-11
+
+Breaking release. 1.x keeps getting fixes on the `release/1.x` branch.
+
+### Added
+- `parcelry_common.auth`: service tokens (`mint_service_token`, `verify_service_token`).
+- `parcelry_common.clients`: httpx-based client that sends a service token on every request.
+- `parcelry_common.events.Envelope`: the v2 event envelope with `id`, `version`, `source` and
+  `correlation_id`. `Publisher.publish()` takes an envelope, consumers receive one.
+- `parcelry_common.errors`: one place for all exceptions.
+
+### Changed
+- `parcelry_common.config` is now `parcelry_common.settings`. Importing the old name warns.
+
+### Removed
+- `parcelry_common.http`. `parcelry_common.compat.InternalClient` covers services that still
+  send `X-Internal-Token`; it is deprecated.
+- The `requests` dependency.
+
 ## 1.5.0 - 2024-10-01
 
 ### Added
