@@ -35,8 +35,8 @@ def test_publish_is_persistent(monkeypatch):
     assert properties.content_type == "application/json"
     assert properties.message_id == message.id
     doc = json.loads(body)
-    assert doc["type"] == "order.confirmed"
-    assert doc["data"] == {"order_id": "o1"}
+    assert doc["type"] == doc["event"] == "order.confirmed"
+    assert doc["data"] == doc["payload"] == {"order_id": "o1"}
 
 
 def broken(*args, **kwargs):

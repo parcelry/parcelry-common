@@ -93,6 +93,8 @@ def test_publish_and_consume(queue, running):
 
     assert wait_for(lambda: seen)
     assert seen[0] == sent
+    assert seen[0].raw["event"] == key
+    assert seen[0].raw["payload"] == {"order_id": "o1"}
 
 
 def test_publish_without_bound_queue():

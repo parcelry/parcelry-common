@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1 - 2025-02-19
+
+### Fixed
+- Envelopes carry the v1 keys (`event`, `timestamp`, `payload`) again next to the v2 ones, so
+  consumers on parcelry-common 1.x keep working.
+
 ## 2.0.0 - 2025-02-11
 
 Breaking release. 1.x keeps getting fixes on the `release/1.x` branch.

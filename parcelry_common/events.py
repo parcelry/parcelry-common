@@ -72,6 +72,10 @@ class Envelope:
             "correlation_id": self.correlation_id,
             "data": self.data,
         }
+        # TODO(PLAT-412): drop the v1 keys once notifications is off parcelry-common 1.x
+        doc["event"] = self.type
+        doc["timestamp"] = parse_time(self.occurred_at).timestamp()
+        doc["payload"] = self.data
         return doc
 
     def to_json(self) -> str:

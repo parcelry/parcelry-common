@@ -20,7 +20,7 @@ def test_new_fills_in_id_time_and_version():
     assert envelope.occurred_at.endswith("Z")
 
 
-def test_to_json():
+def test_to_json_has_v2_and_legacy_keys():
     envelope = Envelope(
         id="0b0e7c1e-58a5-4f0f-9d0a-3a8a1d6f6f10",
         type="order.confirmed",
@@ -37,6 +37,9 @@ def test_to_json():
         "source": "core-api",
         "correlation_id": "req-1",
         "data": {"order_id": "o1"},
+        "event": "order.confirmed",
+        "timestamp": 1796119200.25,
+        "payload": {"order_id": "o1"},
     }
 
 
