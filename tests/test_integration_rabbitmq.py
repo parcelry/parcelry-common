@@ -81,7 +81,7 @@ def raw_publish(routing_key, doc):
     connection.close()
 
 
-def test_publish_and_consume(queue, running):
+def test_publish_and_consume_v1(queue, running):
     key = "it.%s" % uuid.uuid4().hex[:8]
     seen = []
     running(Consumer(AMQP_URL, queue, [key], seen.append))
@@ -95,6 +95,23 @@ def test_publish_and_consume(queue, running):
     assert seen[0].type == key
     assert seen[0].data == {"order_id": "o1"}
     assert seen[0].id
+
+
+def test_consumes_v2_envelope(queue, running):
+    key = "it.%s" % uuid.uuid4().hex[:8]
+    seen = []
+    running(Consumer(AMQP_URL, queue, [key], seen.append))
+    wait_bound(queue)
+
+    event_id = str(uuid.uuid4())
+    raw_publish(key, {
+        "id": event_id, "type": key, "version": 2, "occurred_at": "2026-12-01T10:00:00Z",
+        "source": "shipping", "correlation_id": None, "data": {"shipment_id": "s1"},
+    })
+
+    assert wait_for(lambda: seen)
+    assert (seen[0].id, seen[0].type, seen[0].data) == (event_id, key, {"shipment_id": "s1"})
+    assert seen[0].occurred_at == "2026-12-01T10:00:00Z"
 
 
 def test_failing_handler_is_retried_five_times_then_dead_lettered(queue, running):

@@ -6,7 +6,7 @@ from parcelry_common.events import Publisher, decode
 from .fakes import FakeConnection
 
 
-def test_publish_wire_form(monkeypatch):
+def test_publish_uses_v1_wire_form(monkeypatch):
     connection = FakeConnection()
     monkeypatch.setattr(events.pika, "BlockingConnection", lambda params: connection)
     publisher = Publisher("amqp://guest:guest@localhost:5672/%2F")

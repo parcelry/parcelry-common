@@ -31,13 +31,18 @@ def _iso(timestamp):
 
 
 def _derive_id(body):
-    # Messages carry no id. Hash the body so a redelivered message gets the
+    # v1 messages carry no id. Hash the body so a redelivered message gets the
     # same id and consumers can still de-duplicate on it.
     return hashlib.sha1(body).hexdigest()
 
 
 def decode(body):
-    """Decode a message body into an :class:`Event`."""
+    """Decode a message body into an :class:`Event`.
+
+    Accepts the v2 envelope (``id``, ``type``, ``occurred_at``, ``data``) and
+    the v1 form (``event``, ``timestamp``, ``payload``). When a message carries
+    both sets of keys the v2 keys win.
+    """
     if isinstance(body, str):
         body = body.encode("utf-8")
     try:
@@ -47,28 +52,31 @@ def decode(body):
     if not isinstance(raw, dict):
         raise DecodeError("event body is not a JSON object")
 
-    event_type = raw.get("event")
+    event_type = raw.get("type") or raw.get("event")
     if not event_type or not isinstance(event_type, str):
         raise DecodeError("event has no type")
 
-    data = raw.get("payload")
+    data = raw.get("data")
+    if data is None:
+        data = raw.get("payload")
     if data is None:
         data = {}
 
-    event_id = _derive_id(body)
+    event_id = raw.get("id")
+    event_id = str(event_id) if event_id else _derive_id(body)
 
-    occurred_at = None
-    if raw.get("timestamp") is not None:
+    occurred_at = raw.get("occurred_at")
+    if not occurred_at and raw.get("timestamp") is not None:
         try:
             occurred_at = _iso(raw["timestamp"])
         except (TypeError, ValueError, OverflowError, OSError):
             raise DecodeError("invalid timestamp %r" % (raw["timestamp"],))
 
-    return Event(event_id, event_type, data, occurred_at, raw)
+    return Event(event_id, event_type, data, occurred_at or None, raw)
 
 
 class Publisher(object):
-    """Publishes events to ``parcelry.events``.
+    """Publishes events in the v1 wire form.
 
     Not thread-safe; use one publisher per thread.
     """
