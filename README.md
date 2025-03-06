@@ -3,9 +3,13 @@
 Helpers shared by Parcelry's Python services: environment config, logging setup, an HTTP
 client for internal endpoints and RabbitMQ event publishing/consuming.
 
+> **1.x is in maintenance mode.** It only gets bug fixes and whatever is needed to keep
+> existing services running. New work goes into 2.x on `main`; services should move there
+> when they adopt service tokens.
+
 ## Install
 
-    pip install "parcelry-common @ git+https://github.com/parcelry/parcelry-common@v1.2.0"
+    pip install "parcelry-common @ git+https://github.com/parcelry/parcelry-common@v1.6.0"
 
 ## Usage
 

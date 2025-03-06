@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0 - 2025-03-06
+
+### Added
+- `events.decode()` reads the v2 envelope (`id`, `type`, `occurred_at`, `data`) as well as the
+  v1 form. `Event.id` is the envelope id when there is one.
+
 ## 1.5.0 - 2024-10-01
 
 ### Added
