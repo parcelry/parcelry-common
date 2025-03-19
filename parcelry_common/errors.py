@@ -1,7 +1,7 @@
 """Exceptions raised by parcelry_common."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 
 class ParcelryError(Exception):
@@ -40,6 +40,16 @@ class ServiceUnavailable(ServiceError):
 
     def __init__(self, message: str):
         super().__init__(0, "unreachable", message)
+
+
+class InsufficientStock(ServiceError):
+    """inventory could not cover every line of a reservation.
+
+    ``details`` is a list of ``{"sku", "requested", "available"}``.
+    """
+
+    def __init__(self, details: Optional[list] = None, message: str = "insufficient stock"):
+        super().__init__(409, "insufficient_stock", message, details or [])
 
 
 class DecodeError(ParcelryError, ValueError):

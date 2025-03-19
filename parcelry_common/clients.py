@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 import httpx
 
 from parcelry_common.auth import mint_service_token
-from parcelry_common.errors import ServiceError, ServiceUnavailable
+from parcelry_common.errors import InsufficientStock, ServiceError, ServiceUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ def _error_from_response(resp: httpx.Response) -> ServiceError:
     return ServiceError(resp.status_code, code, message, details)
 
 
-class InternalServiceClient:
+class ServiceClient:
     """Calls ``target`` on behalf of ``service_name``.
 
     Every request carries a freshly minted service token. GETs are retried on
@@ -101,3 +101,57 @@ class InternalServiceClient:
 
     def __exit__(self, *exc_info):
         self.close()
+
+
+# Name used before 2.1; core-api still imports it in a few places.
+InternalServiceClient = ServiceClient
+
+
+def _csv(values: Iterable[str]) -> str:
+    return ",".join(values)
+
+
+class _TargetClient(ServiceClient):
+    target_name = ""
+
+    def __init__(self, base_url: str, service_name: str, secret: str, timeout: float = 5, **kwargs: Any):
+        super().__init__(base_url, service_name, self.target_name, secret, timeout=timeout, **kwargs)
+
+
+class InventoryClient(_TargetClient):
+    target_name = "inventory"
+
+    def reserve(
+        self,
+        order_id: str,
+        customer_id: str,
+        lines: List[Dict[str, Any]],
+        preferred_warehouse: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Reserve stock for an order; ``lines`` is ``[{"sku", "quantity"}]``.
+
+        Returns the reservation. Raises :class:`InsufficientStock` when no
+        single warehouse can cover every line.
+        """
+        body: Dict[str, Any] = {"order_id": order_id, "customer_id": customer_id, "lines": lines}
+        if preferred_warehouse:
+            body["preferred_warehouse"] = preferred_warehouse
+        try:
+            return self.post("/internal/reservations", json=body)
+        except ServiceError as exc:
+            if exc.status == 409 and exc.code == "insufficient_stock":
+                raise InsufficientStock(exc.details, exc.message) from None
+            raise
+
+    def release(self, reservation_id: str) -> None:
+        """Release a reservation. Releasing twice is fine; a committed one raises 409."""
+        self.delete(f"/internal/reservations/{reservation_id}")
+
+    def availability(self, customer_id: str, skus: Iterable[str]) -> Dict[str, int]:
+        """Return ``{sku: available}`` summed across warehouses."""
+        skus = list(skus)
+        if not skus:
+            return {}
+        result = self.get("/internal/availability", params={"customer_id": customer_id, "sku": _csv(skus)})
+        found = {item["sku"]: item["available"] for item in result.get("items", [])}
+        return {sku: found.get(sku, 0) for sku in skus}

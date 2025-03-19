@@ -19,14 +19,14 @@ class InternalClient:
     """Client authenticating with the static ``X-Internal-Token`` header.
 
     Same surface as ``parcelry_common.http.InternalClient`` from 1.x. Use
-    :class:`parcelry_common.clients.InternalServiceClient` instead.
+    :class:`parcelry_common.clients.ServiceClient` instead.
     """
 
     def __init__(self, base_url: str, token: str, timeout: float = 5,
                  transport: Optional[httpx.BaseTransport] = None):
         warnings.warn(
             "InternalClient and the X-Internal-Token header are deprecated, "
-            "use parcelry_common.clients.InternalServiceClient",
+            "use parcelry_common.clients.ServiceClient",
             DeprecationWarning,
             stacklevel=2,
         )
