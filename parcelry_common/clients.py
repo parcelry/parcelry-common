@@ -155,3 +155,39 @@ class InventoryClient(_TargetClient):
         result = self.get("/internal/availability", params={"customer_id": customer_id, "sku": _csv(skus)})
         found = {item["sku"]: item["available"] for item in result.get("items", [])}
         return {sku: found.get(sku, 0) for sku in skus}
+
+
+class ShippingClient(_TargetClient):
+    target_name = "shipping"
+
+    def list_shipments(self, order_id: str) -> List[Dict[str, Any]]:
+        """Shipments of an order, in shipping's camelCase representation."""
+        result = self.get("/internal/shipments", params={"order_id": order_id})
+        return result.get("items", [])
+
+    def quote_rate(
+        self,
+        customer_id: str,
+        ship_to: Dict[str, Any],
+        service_level: str,
+        weight_grams: int,
+    ) -> Dict[str, Any]:
+        """Return ``{carrier, service, amount_cents, currency, estimated_days}``."""
+        # TODO(PLAT-588): quoting is a read; make shipping accept GET so it gets the retry policy
+        body = {
+            "customer_id": customer_id,
+            "ship_to": ship_to,
+            "service_level": service_level,
+            "weight_grams": weight_grams,
+        }
+        return self.post("/internal/rates/quote", json=body)
+
+
+class CoreClient(_TargetClient):
+    target_name = "core-api"
+
+    def get_order(self, order_id: str) -> Dict[str, Any]:
+        return self.get(f"/internal/orders/{order_id}")
+
+    def get_customer(self, customer_id: str) -> Dict[str, Any]:
+        return self.get(f"/internal/customers/{customer_id}")

@@ -5,7 +5,7 @@ import pytest
 
 from parcelry_common import clients
 from parcelry_common.auth import verify_service_token
-from parcelry_common.clients import InventoryClient, ServiceClient
+from parcelry_common.clients import CoreClient, InventoryClient, ServiceClient, ShippingClient
 from parcelry_common.errors import InsufficientStock, ServiceError, ServiceUnavailable
 
 SECRET = "unit-test-service-secret-0123456789abcdef"
@@ -175,6 +175,35 @@ def test_empty_sku_list_makes_no_call():
     client, rec = inventory()
     assert client.availability("c1", []) == {}
     assert rec.requests == []
+
+
+def test_shipping_client():
+    rate = {"carrier": "velo", "service": "express", "amount_cents": 990, "currency": "EUR", "estimated_days": 1}
+    rec = Recorder(ok({"items": [{"id": "s1", "orderId": "o1"}]}), ok(rate))
+    client = ShippingClient("http://shipping-api:3000", "core-api", SECRET, transport=rec.transport)
+    assert client.list_shipments("o1") == [{"id": "s1", "orderId": "o1"}]
+    ship_to = {"city": "Utrecht", "country": "NL", "postal_code": "3511"}
+    assert client.quote_rate("c1", ship_to, "express", 540) == rate
+
+    listing, quote = rec.requests
+    assert listing.url.path == "/internal/shipments"
+    assert dict(listing.url.params) == {"order_id": "o1"}
+    assert (quote.method, quote.url.path) == ("POST", "/internal/rates/quote")
+    assert json.loads(quote.content) == {
+        "customer_id": "c1", "ship_to": ship_to, "service_level": "express", "weight_grams": 540,
+    }
+    token = quote.headers["Authorization"].split(" ")[1]
+    assert verify_service_token(token, SECRET, "shipping")["iss"] == "core-api"
+
+
+def test_core_client():
+    rec = Recorder(ok({"id": "o1"}), ok({"id": "c1"}))
+    client = CoreClient("http://core-api:8000", "shipping", SECRET, transport=rec.transport)
+    assert client.get_order("o1") == {"id": "o1"}
+    assert client.get_customer("c1") == {"id": "c1"}
+    assert [r.url.path for r in rec.requests] == ["/internal/orders/o1", "/internal/customers/c1"]
+    token = rec.requests[0].headers["Authorization"].split(" ")[1]
+    assert verify_service_token(token, SECRET, "core-api")["iss"] == "shipping"
 
 
 def test_old_client_name_is_kept():
