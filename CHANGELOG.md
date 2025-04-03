@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0 - 2025-04-03
+
+### Added
+- Typed clients: `InventoryClient` (`reserve`, `release`, `availability`), `ShippingClient`
+  (`list_shipments`, `quote_rate`) and `CoreClient` (`get_order`, `get_customer`).
+- `InsufficientStock`, raised by `InventoryClient.reserve` on a 409 `insufficient_stock`.
+
+### Changed
+- `InternalServiceClient` is now `ServiceClient`. The old name still works.
+
 ## 2.0.1 - 2025-02-19
 
 ### Fixed
