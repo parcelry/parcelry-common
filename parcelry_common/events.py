@@ -141,7 +141,7 @@ def decode(body: Union[bytes, str]) -> Envelope:
 
 
 class Publisher:
-    """Publishes envelopes to ``parcelry.events``.
+    """Publishes envelopes to ``parcelry.events`` with publisher confirms.
 
     The connection is opened on first use and re-opened when a publish fails.
     Not thread-safe; use one publisher per thread.
@@ -157,9 +157,10 @@ class Publisher:
         self._connection = pika.BlockingConnection(pika.URLParameters(self.amqp_url))
         self._channel = self._connection.channel()
         self._channel.exchange_declare(EXCHANGE, exchange_type="topic", durable=True)
+        self._channel.confirm_delivery()
 
     def publish(self, envelope: Envelope, routing_key: Optional[str] = None) -> None:
-        """Publish ``envelope``. Raises :class:`PublishError`."""
+        """Publish and wait for the broker to confirm. Raises :class:`PublishError`."""
         body = envelope.to_json().encode("utf-8")
         properties = pika.BasicProperties(
             content_type="application/json",

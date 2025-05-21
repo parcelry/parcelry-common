@@ -15,7 +15,7 @@ def envelope():
     return Envelope.new("order.confirmed", {"order_id": "o1"}, source="core-api")
 
 
-def test_publish_is_persistent(monkeypatch):
+def test_publish_is_persistent_and_confirmed(monkeypatch):
     connection = FakeConnection()
     monkeypatch.setattr(events.pika, "BlockingConnection", lambda params: connection)
     publisher = Publisher(URL)
@@ -27,6 +27,7 @@ def test_publish_is_persistent(monkeypatch):
     assert channel.named("exchange_declare") == [
         ("exchange_declare", ("parcelry.events",), {"exchange_type": "topic", "durable": True}),
     ]
+    assert len(channel.named("confirm_delivery")) == 1
     first, second = channel.named("basic_publish")
     exchange, routing_key, body, properties = first[1]
     assert (exchange, routing_key) == ("parcelry.events", "order.confirmed")

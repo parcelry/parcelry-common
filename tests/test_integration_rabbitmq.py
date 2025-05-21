@@ -97,7 +97,7 @@ def test_publish_and_consume(queue, running):
     assert seen[0].raw["payload"] == {"order_id": "o1"}
 
 
-def test_publish_without_bound_queue():
+def test_publish_without_bound_queue_is_confirmed():
     with Publisher(AMQP_URL) as publisher:
         publisher.publish(Envelope.new("it.nobody.listens", {}, source="core-api"))
 
