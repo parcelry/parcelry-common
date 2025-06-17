@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.1 - 2025-06-17
+
+### Fixed
+- Events without an `id` get a UUID-shaped derived id, so it fits the same column as v2 ids.
+
 ## 1.6.0 - 2025-03-06
 
 ### Added

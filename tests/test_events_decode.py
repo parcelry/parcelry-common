@@ -29,7 +29,7 @@ def test_v1_id_is_derived_from_body_and_stable():
     body = json.dumps(V1).encode()
     first, second = decode(body), decode(body)
     assert first.id == second.id
-    assert len(first.id) == 40
+    assert len(first.id) == 36
     other = decode(json.dumps(dict(V1, payload={"order_id": "o2"})).encode())
     assert other.id != first.id
 

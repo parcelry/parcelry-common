@@ -6,6 +6,7 @@ import json
 import logging
 import threading
 import time
+import uuid
 
 import pika
 import pika.exceptions
@@ -33,7 +34,7 @@ def _iso(timestamp):
 def _derive_id(body):
     # v1 messages carry no id. Hash the body so a redelivered message gets the
     # same id and consumers can still de-duplicate on it.
-    return hashlib.sha1(body).hexdigest()
+    return str(uuid.UUID(hashlib.sha1(body).hexdigest()[:32]))
 
 
 def decode(body):

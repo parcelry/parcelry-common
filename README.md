@@ -9,7 +9,7 @@ client for internal endpoints and RabbitMQ event publishing/consuming.
 
 ## Install
 
-    pip install "parcelry-common @ git+https://github.com/parcelry/parcelry-common@v1.6.0"
+    pip install "parcelry-common @ git+https://github.com/parcelry/parcelry-common@v1.6.1"
 
 ## Usage
 
