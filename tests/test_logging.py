@@ -1,17 +1,58 @@
+import io
+import json
 import logging
 
 from parcelry_common import logging as pcl_logging
 
 
-def test_setup_sets_level_and_single_handler():
+def configured(**kwargs):
+    stream = io.StringIO()
     root = logging.getLogger()
-    saved_handlers, saved_level = list(root.handlers), root.level
+    saved = list(root.handlers), root.level
+    pcl_logging.setup(stream=stream, **kwargs)
+    return stream, saved
+
+
+def restore(saved):
+    root = logging.getLogger()
+    root.handlers[:] = saved[0]
+    root.setLevel(saved[1])
+
+
+def test_json_lines_with_extra_fields():
+    stream, saved = configured(level="info", service="core-api")
     try:
-        pcl_logging.setup("debug")
-        pcl_logging.setup("WARNING")
-        assert root.level == logging.WARNING
-        assert len(root.handlers) == 1
-        assert logging.getLogger("pika").level == logging.WARNING
+        logging.getLogger("orders").info("order %s confirmed", "PO-000042", extra={"order_id": "o1"})
+        logging.getLogger("orders").debug("hidden")
     finally:
-        root.handlers[:] = saved_handlers
-        root.setLevel(saved_level)
+        restore(saved)
+    (line,) = stream.getvalue().splitlines()
+    doc = json.loads(line)
+    assert doc["msg"] == "order PO-000042 confirmed"
+    assert doc["level"] == "info"
+    assert doc["logger"] == "orders"
+    assert doc["service"] == "core-api"
+    assert doc["order_id"] == "o1"
+    assert doc["ts"].endswith("Z")
+
+
+def test_exception_is_included():
+    stream, saved = configured()
+    try:
+        try:
+            raise RuntimeError("boom")
+        except RuntimeError:
+            logging.getLogger("x").exception("failed")
+    finally:
+        restore(saved)
+    doc = json.loads(stream.getvalue())
+    assert "RuntimeError: boom" in doc["exc"]
+
+
+def test_plain_format():
+    stream, saved = configured(json_logs=False)
+    try:
+        logging.getLogger("x").warning("careful")
+    finally:
+        restore(saved)
+    assert "WARNING x: careful" in stream.getvalue()
