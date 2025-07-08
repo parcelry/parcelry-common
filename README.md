@@ -8,7 +8,7 @@ and logging helpers.
 
 ## Install
 
-    pip install "parcelry-common @ git+https://github.com/parcelry/parcelry-common@v2.1.0"
+    pip install "parcelry-common @ git+https://github.com/parcelry/parcelry-common@v2.2.0"
 
 ## Calling another service
 
