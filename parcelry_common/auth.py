@@ -22,6 +22,8 @@ MAX_SERVICE_TTL = 300
 USER_ISSUER = "parcelry-core"
 USER_TTL = 8 * 3600
 ROLES = ("staff", "merchant_admin", "merchant_user")
+# tolerated clock drift between pods, seconds
+LEEWAY = 5
 
 
 def mint_service_token(secret: str, issuer: str, audience: str, ttl: int = 120) -> str:
@@ -45,6 +47,7 @@ def verify_service_token(token: str, secret: str, audience: str) -> Dict[str, An
             secret,
             algorithms=[ALGORITHM],
             audience=audience,
+            leeway=LEEWAY,
             options={"require": ["exp", "aud", "iss"]},
         )
     except jwt.PyJWTError as exc:
@@ -110,6 +113,7 @@ def verify_user_token(token: str, secret: str) -> UserClaims:
             secret,
             algorithms=[ALGORITHM],
             issuer=USER_ISSUER,
+            leeway=LEEWAY,
             options={"require": ["exp", "iss", "sub"]},
         )
     except jwt.PyJWTError as exc:
