@@ -171,9 +171,18 @@ def test_availability_fills_in_unknown_skus():
     assert rec.requests[0].url.path == "/internal/availability"
 
 
+def test_get_skus():
+    item = {"sku": "TEE-M", "name": "Tee", "weight_grams": 180, "length_mm": 1, "width_mm": 2, "height_mm": 3}
+    client, rec = inventory(ok({"items": [item]}))
+    assert client.get_skus("c1", ["TEE-M"]) == [item]
+    assert rec.requests[0].url.path == "/internal/skus"
+    assert dict(rec.requests[0].url.params) == {"customer_id": "c1", "sku": "TEE-M"}
+
+
 def test_empty_sku_list_makes_no_call():
     client, rec = inventory()
     assert client.availability("c1", []) == {}
+    assert client.get_skus("c1", []) == []
     assert rec.requests == []
 
 

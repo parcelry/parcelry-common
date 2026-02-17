@@ -156,6 +156,14 @@ class InventoryClient(_TargetClient):
         found = {item["sku"]: item["available"] for item in result.get("items", [])}
         return {sku: found.get(sku, 0) for sku in skus}
 
+    def get_skus(self, customer_id: str, skus: Iterable[str]) -> List[Dict[str, Any]]:
+        """Return name, weight and dimensions for the SKUs inventory knows about."""
+        skus = list(skus)
+        if not skus:
+            return []
+        result = self.get("/internal/skus", params={"customer_id": customer_id, "sku": _csv(skus)})
+        return result.get("items", [])
+
 
 class ShippingClient(_TargetClient):
     target_name = "shipping"
