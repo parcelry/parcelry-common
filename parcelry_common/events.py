@@ -5,6 +5,7 @@ import datetime
 import hashlib
 import json
 import logging
+import re
 import threading
 import uuid
 import warnings
@@ -25,17 +26,34 @@ MAX_ATTEMPTS = 5
 RETRY_HEADER = "x-retry-count"
 MAX_RECONNECT_DELAY = 30
 
+_TIME_RE = re.compile(
+    r"^(\d{4})-(\d\d)-(\d\d)[Tt ](\d\d):(\d\d):(\d\d)(?:\.(\d+))?\s*([Zz]|[+-]\d\d:?\d\d)?$"
+)
+
+
 def _format_time(moment: datetime.datetime) -> str:
     moment = moment.astimezone(datetime.timezone.utc)
     return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}Z"
 
 
 def parse_time(value: str) -> datetime.datetime:
-    """Parse an ISO-8601 timestamp as found in ``occurred_at`` into an aware datetime."""
-    moment = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=datetime.timezone.utc)
-    return moment
+    """Parse an ISO-8601 timestamp as found in ``occurred_at`` into an aware datetime.
+
+    Publishers in other languages emit anything from zero to nine fractional
+    digits, which ``datetime.fromisoformat`` does not accept before 3.11.
+    """
+    match = _TIME_RE.match(value.strip()) if isinstance(value, str) else None
+    if not match:
+        raise ValueError(f"not an ISO-8601 timestamp: {value!r}")
+    year, month, day, hour, minute, second, fraction, zone = match.groups()
+    micro = int((fraction or "0")[:6].ljust(6, "0"))
+    if zone in (None, "Z", "z"):
+        tz = datetime.timezone.utc
+    else:
+        sign = -1 if zone[0] == "-" else 1
+        digits = zone[1:].replace(":", "")
+        tz = datetime.timezone(sign * datetime.timedelta(hours=int(digits[:2]), minutes=int(digits[2:])))
+    return datetime.datetime(int(year), int(month), int(day), int(hour), int(minute), int(second), micro, tz)
 
 
 @dataclass

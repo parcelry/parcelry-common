@@ -91,6 +91,22 @@ def test_rejects_garbage(body):
         Envelope.from_json(body)
 
 
+@pytest.mark.parametrize("text,expected", [
+    ("2026-12-01T10:00:00Z", datetime.datetime(2026, 12, 1, 10, 0, 0, 0, datetime.timezone.utc)),
+    ("2026-12-01T10:00:00.5Z", datetime.datetime(2026, 12, 1, 10, 0, 0, 500000, datetime.timezone.utc)),
+    ("2026-12-01T10:00:00.123456789Z", datetime.datetime(2026, 12, 1, 10, 0, 0, 123456, datetime.timezone.utc)),
+    ("2026-12-01T11:00:00+01:00", datetime.datetime(2026, 12, 1, 10, 0, 0, 0, datetime.timezone.utc)),
+    ("2026-12-01T10:00:00", datetime.datetime(2026, 12, 1, 10, 0, 0, 0, datetime.timezone.utc)),
+])
+def test_parse_time(text, expected):
+    assert parse_time(text) == expected
+
+
+def test_parse_time_rejects_garbage():
+    with pytest.raises(ValueError):
+        parse_time("yesterday")
+
+
 def test_decode_alias_warns():
     body = Envelope.new("stock.low", {}, source="inventory").to_json()
     with pytest.warns(DeprecationWarning):
