@@ -191,6 +191,9 @@ class Publisher:
             try:
                 if self._channel is None or self._channel.is_closed:
                     self._connect()
+                else:
+                    # services publish in bursts; this keeps heartbeats flowing in between
+                    self._connection.process_data_events(time_limit=0)
                 self._channel.basic_publish(EXCHANGE, routing_key or envelope.type, body, properties)
                 return
             except (pika.exceptions.AMQPError, OSError) as exc:
